@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from datetime import datetime
 
@@ -6,6 +6,7 @@ from app.database import (
     wardrobe_collection,
     recommendation_history_collection
 )
+from app.utils.auth import get_current_user
 
 from app.services.gemini_service import generate_styling_recommendation
 
@@ -13,8 +14,21 @@ from app.services.gemini_service import generate_styling_recommendation
 router = APIRouter()
 
 
+def ownership_filter(email: str):
+    return {
+        "$or": [
+            {"user_email": email},
+            {
+                "$and": [
+                    {"user_email": {"$exists": False}},
+                    {"email": email},
+                ]
+            },
+        ]
+    }
+
+
 class StylistRequest(BaseModel):
-    user_email: str
     occasion: str
     season: str
     style: str
@@ -22,14 +36,19 @@ class StylistRequest(BaseModel):
 
 
 @router.post("/generate")
-async def generate_outfit(request: StylistRequest):
+async def generate_outfit(
+    request: StylistRequest,
+    current_user=Depends(get_current_user)
+):
 
     try:
+        email = current_user["email"]
+
         # Get user's wardrobe
         clothes = []
 
         async for item in wardrobe_collection.find(
-            {"user_email": request.user_email}
+            ownership_filter(email)
         ):
             item["_id"] = str(item["_id"])
 
@@ -157,7 +176,7 @@ Return valid JSON only.
         # =====================================================
 
         history_item = {
-            "email": request.user_email,
+            "email": email,
             "outfit": recommended_items,
             "style": recommendation.get(
                 "style",

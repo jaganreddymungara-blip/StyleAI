@@ -1,6 +1,5 @@
 import axios from "axios";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_BASE_URL } from "../config/api";
 
 export const generateStylingRecommendation = async ({
   occasion = "casual",
@@ -12,7 +11,7 @@ export const generateStylingRecommendation = async ({
     localStorage.getItem("userEmail") || "jagan@gmail.com";
 
   const response = await axios.post(
-    `${API_URL}/api/stylist/generate`,
+    `${API_BASE_URL}/stylist/generate`,
     {
       user_email: userEmail,
       occasion,

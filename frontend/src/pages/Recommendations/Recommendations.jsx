@@ -14,8 +14,7 @@ import toast from "react-hot-toast";
 
 import Sidebar from "../../components/dashboard/Sidebar";
 import Topbar from "../../components/dashboard/Topbar";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_BASE_URL, API_ROOT_URL } from "../../config/api";
 
 const occasions = [
   "college",
@@ -117,9 +116,9 @@ export default function Recommendations() {
   const generateOutfit = async () => {
     setErrorMessage("");
 
-    const userEmail = localStorage.getItem("userEmail");
+    const token = localStorage.getItem("token");
 
-    if (!userEmail) {
+    if (!token) {
       const message = "Your session has expired. Please log in again.";
       setErrorMessage(message);
       toast.error(message);
@@ -129,13 +128,13 @@ export default function Recommendations() {
     try {
       setLoading(true);
 
-      const response = await fetch(`${API_URL}/api/stylist/generate`, {
+      const response = await fetch(`${API_BASE_URL}/stylist/generate`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          user_email: userEmail,
           occasion,
           season,
           style,
@@ -537,7 +536,7 @@ export default function Recommendations() {
                     {recommendation.outfit.map((item, index) => {
 
                       const imageUrl = item.image
-                        ? `${API_URL}/uploads/${item.image}`
+                        ? `${API_ROOT_URL}/uploads/${item.image}`
                         : null;
 
                       return (

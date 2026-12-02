@@ -5,8 +5,7 @@ import {
   ChevronDown,
   Sparkles,
 } from "lucide-react";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_BASE_URL, API_ROOT_URL } from "../../config/api";
 
 export default function Topbar() {
   const [profile, setProfile] = useState(null);
@@ -24,7 +23,7 @@ export default function Topbar() {
         return;
       }
 
-      const response = await fetch(`${API_URL}/api/profile/`, {
+      const response = await fetch(`${API_BASE_URL}/profile/`, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -52,7 +51,7 @@ export default function Topbar() {
   // =====================================================
 
   const profileImage = profile?.profile_photo
-    ? `${API_URL}/uploads/${profile.profile_photo}`
+    ? `${API_ROOT_URL}/uploads/${profile.profile_photo}`
     : null;
 
 

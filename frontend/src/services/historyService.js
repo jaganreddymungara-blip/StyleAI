@@ -1,6 +1,5 @@
 import axios from "axios";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_BASE_URL } from "../config/api";
 
 const getToken = () => {
   const token = localStorage.getItem("token");
@@ -20,7 +19,7 @@ export const getHistory = async () => {
   const token = getToken();
 
   const response = await axios.get(
-    `${API_URL}/api/history/`,
+    `${API_BASE_URL}/history/`,
     {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -39,7 +38,7 @@ export const deleteHistory = async (historyId) => {
   const token = getToken();
 
   const response = await axios.delete(
-    `${API_URL}/api/history/${historyId}`,
+    `${API_BASE_URL}/history/${historyId}`,
     {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -58,7 +57,7 @@ export const clearHistory = async () => {
   const token = getToken();
 
   const response = await axios.delete(
-    `${API_URL}/api/history/`,
+    `${API_BASE_URL}/history/`,
     {
       headers: {
         Authorization: `Bearer ${token}`,

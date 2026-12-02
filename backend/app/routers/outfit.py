@@ -16,6 +16,20 @@ from app.utils.style_rules import get_style_bonus
 router = APIRouter()
 
 
+def ownership_filter(email: str):
+    return {
+        "$or": [
+            {"user_email": email},
+            {
+                "$and": [
+                    {"user_email": {"$exists": False}},
+                    {"email": email},
+                ]
+            },
+        ]
+    }
+
+
 @router.get("/recommend")
 async def recommend_outfit(
     current_user=Depends(get_current_user)
@@ -38,7 +52,7 @@ async def recommend_outfit(
 
     # Get wardrobe items
     clothes = await wardrobe_collection.find(
-        {"email": email}
+        ownership_filter(email)
     ).to_list(None)
 
     print("Clothes found:", clothes)

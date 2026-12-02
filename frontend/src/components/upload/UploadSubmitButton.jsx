@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { Check, Loader2, Sparkles } from "lucide-react";
 
 import { useUpload } from "./uploadContext";
+import { API_BASE_URL } from "../../config/api";
 
 export default function UploadSubmitButton({ onSuccess }) {
 const { selectedFile, formData } = useUpload();
@@ -16,9 +17,9 @@ return;
 }
 
 
-const userEmail = localStorage.getItem("userEmail");
+const token = localStorage.getItem("token");
 
-if (!userEmail) {
+if (!token) {
   toast.error("Your session has expired. Please log in again.");
   return;
 }
@@ -29,7 +30,6 @@ try {
   const data = new FormData();
 
   data.append("file", selectedFile);
-  data.append("user_email", userEmail);
 
   data.append("category", formData.category);
   data.append("brand", formData.brand);
@@ -39,8 +39,13 @@ try {
   data.append("occasion", formData.occasion);
 
   await axios.post(
-    "http://127.0.0.1:8000/api/wardrobe/upload",
-    data
+    `${API_BASE_URL}/wardrobe/upload`,
+    data,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
   );
 
   toast.success("Added to your wardrobe!");

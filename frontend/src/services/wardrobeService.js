@@ -1,15 +1,16 @@
 import axios from "axios";
+import { API_BASE_URL } from "../config/api";
 
-const API_URL = "http://127.0.0.1:8000";
+const getAuthHeaders = () => {
+  const token = localStorage.getItem("token");
 
-const getUserEmail = () => {
-  const email = localStorage.getItem("userEmail");
-
-  if (!email) {
-    throw new Error("User email not found. Please login again.");
+  if (!token) {
+    throw new Error("Authentication token not found. Please login again.");
   }
 
-  return email;
+  return {
+    Authorization: `Bearer ${token}`,
+  };
 };
 
 
@@ -18,10 +19,11 @@ const getUserEmail = () => {
 // =====================================================
 
 export const getWardrobe = async () => {
-  const userEmail = getUserEmail();
-
   const response = await axios.get(
-    `${API_URL}/api/wardrobe/?user_email=${encodeURIComponent(userEmail)}`
+    `${API_BASE_URL}/wardrobe/`,
+    {
+      headers: getAuthHeaders(),
+    }
   );
 
   return response.data;
@@ -33,16 +35,12 @@ export const getWardrobe = async () => {
 // =====================================================
 
 export const uploadClothing = async (formData) => {
-  const userEmail = getUserEmail();
-
-  // Make sure the logged-in user's email is attached
-  formData.set("user_email", userEmail);
-
   const response = await axios.post(
-    `${API_URL}/api/wardrobe/upload`,
+    `${API_BASE_URL}/wardrobe/upload`,
     formData,
     {
       headers: {
+        ...getAuthHeaders(),
         "Content-Type": "multipart/form-data",
       },
     }
@@ -58,8 +56,11 @@ export const uploadClothing = async (formData) => {
 
 export const updateClothing = async (clothingId, clothingData) => {
   const response = await axios.put(
-    `${API_URL}/api/wardrobe/${clothingId}`,
-    clothingData
+    `${API_BASE_URL}/wardrobe/${clothingId}`,
+    clothingData,
+    {
+      headers: getAuthHeaders(),
+    }
   );
 
   return response.data;
@@ -72,7 +73,10 @@ export const updateClothing = async (clothingId, clothingData) => {
 
 export const deleteClothing = async (itemId) => {
   const response = await axios.delete(
-    `${API_URL}/api/wardrobe/${itemId}`
+    `${API_BASE_URL}/wardrobe/${itemId}`,
+    {
+      headers: getAuthHeaders(),
+    }
   );
 
   return response.data;
@@ -85,7 +89,11 @@ export const deleteClothing = async (itemId) => {
 
 export const toggleFavorite = async (itemId) => {
   const response = await axios.patch(
-    `${API_URL}/api/wardrobe/${itemId}/favorite`
+    `${API_BASE_URL}/wardrobe/${itemId}/favorite`,
+    {},
+    {
+      headers: getAuthHeaders(),
+    }
   );
 
   return response.data;

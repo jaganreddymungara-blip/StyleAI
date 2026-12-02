@@ -12,8 +12,7 @@ import {
 
 import { NavLink, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_BASE_URL, API_ROOT_URL } from "../../config/api";
 
 const menu = [
   {
@@ -104,7 +103,7 @@ export default function Sidebar() {
         return;
       }
 
-      const response = await fetch(`${API_URL}/api/profile/`, {
+      const response = await fetch(`${API_BASE_URL}/profile/`, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -141,7 +140,7 @@ export default function Sidebar() {
   };
 
   const profileImage = user.profile_photo
-    ? `${API_URL}/uploads/${user.profile_photo}`
+    ? `${API_ROOT_URL}/uploads/${user.profile_photo}`
     : null;
 
   const handleLogout = () => {

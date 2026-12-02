@@ -13,8 +13,7 @@ toggleFavorite,
 } from "../../services/wardrobeService";
 
 import EditClothingModal from "./EditClothingModal";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_ROOT_URL } from "../../config/api";
 
 export default function ClothingCard({
 item,
@@ -95,7 +94,7 @@ try {
 // =====================================================
 
 const imageUrl = item.image
-? `${API_URL}/uploads/${item.image}`
+? `${API_ROOT_URL}/uploads/${item.image}`
 : null;
 
 return (

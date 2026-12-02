@@ -11,8 +11,7 @@ import {
   getWardrobe,
   toggleFavorite,
 } from "../../services/wardrobeService";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_ROOT_URL } from "../../config/api";
 
 export default function Favorites() {
   const navigate = useNavigate();
@@ -72,7 +71,7 @@ export default function Favorites() {
       return image;
     }
 
-    return `${API_URL}/uploads/${image}`;
+    return `${API_ROOT_URL}/uploads/${image}`;
   };
 
   return (

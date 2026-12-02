@@ -1,3 +1,6 @@
+import logging
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.security import OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
@@ -12,11 +15,27 @@ from app.database import (
     recommendation_history_collection,
 )
 from app.utils.auth import create_access_token, get_current_user
+from app.utils.upload_storage import cleanup_image_if_unreferenced
 
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 password_hash = PasswordHash.recommended()
+
+
+def ownership_filter(email: str):
+    return {
+        "$or": [
+            {"user_email": email},
+            {
+                "$and": [
+                    {"user_email": {"$exists": False}},
+                    {"email": email},
+                ]
+            },
+        ]
+    }
 
 
 # =========================================================
@@ -205,11 +224,18 @@ async def delete_account(
     # Check user exists
     # -----------------------------------------------------
 
-    db_user = await users_collection.find_one(
-        {
-            "email": email
-        }
-    )
+    try:
+        db_user = await users_collection.find_one(
+            {
+                "email": email
+            }
+        )
+    except Exception as error:
+        logger.exception("Unable to look up account for deletion")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to delete account."
+        ) from error
 
     if not db_user:
         raise HTTPException(
@@ -218,80 +244,108 @@ async def delete_account(
         )
 
     # -----------------------------------------------------
-    # Get profile so we can remove profile photo
+    # Collect image references before deleting any account data
     # -----------------------------------------------------
 
-    profile = await profiles_collection.find_one(
-        {
-            "email": email
-        }
+    try:
+        profiles = await profiles_collection.find(
+            {
+                "email": email
+            }
+        ).to_list(length=None)
+        wardrobe_items = await wardrobe_collection.find(
+            ownership_filter(email)
+        ).to_list(length=None)
+    except Exception as error:
+        logger.exception("Unable to collect account image references")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to delete account."
+        ) from error
+
+    image_refs = {
+        image_ref
+        for document in profiles
+        for image_ref in (document.get("profile_photo"),)
+        if isinstance(image_ref, str) and image_ref
+    }
+    image_refs.update(
+        image_ref
+        for document in wardrobe_items
+        for image_ref in (document.get("image"),)
+        if isinstance(image_ref, str) and image_ref
     )
-
-    if profile:
-
-        profile_photo = profile.get(
-            "profile_photo"
-        )
-
-        if profile_photo:
-
-            from pathlib import Path
-
-            photo_path = (
-                Path("app/uploads") /
-                profile_photo
-            )
-
-            if photo_path.exists():
-
-                try:
-                    photo_path.unlink()
-                except OSError:
-                    pass
 
     # -----------------------------------------------------
     # Delete user data
     # -----------------------------------------------------
 
-    await profiles_collection.delete_many(
-        {
-            "email": email
-        }
-    )
+    try:
+        deletion_steps = (
+            (
+                profiles_collection,
+                {
+                    "email": email
+                },
+            ),
+            (
+                wardrobe_collection,
+                ownership_filter(email),
+            ),
+            (
+                favorites_collection,
+                {
+                    "email": email
+                },
+            ),
+            (
+                recommendation_history_collection,
+                {
+                    "email": email
+                },
+            ),
+        )
 
-    await wardrobe_collection.delete_many(
-        {
-            "email": email
-        }
-    )
+        for collection, query in deletion_steps:
+            result = await collection.delete_many(query)
+            if not result.acknowledged:
+                raise RuntimeError("Account data deletion was not acknowledged")
 
-    await favorites_collection.delete_many(
-        {
-            "email": email
-        }
-    )
+        user_result = await users_collection.delete_one(
+            {
+                "email": email
+            }
+        )
+        if not user_result.acknowledged:
+            raise RuntimeError("Account deletion was not acknowledged")
+    except Exception as error:
+        logger.exception("Account database deletion failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to delete account."
+        ) from error
 
-    await recommendation_history_collection.delete_many(
-        {
-            "email": email
-        }
-    )
-
-    # -----------------------------------------------------
-    # Delete user account
-    # -----------------------------------------------------
-
-    result = await users_collection.delete_one(
-        {
-            "email": email
-        }
-    )
-
-    if result.deleted_count == 0:
+    if user_result.deleted_count != 1:
         raise HTTPException(
             status_code=500,
             detail="Unable to delete account."
         )
+
+    for image_ref in sorted(image_refs):
+        try:
+            await cleanup_image_if_unreferenced(
+                image_ref,
+                upload_root=Path("app/uploads"),
+                wardrobe_collection=wardrobe_collection,
+                profiles_collection=profiles_collection,
+                favorites_collection=favorites_collection,
+                recommendation_history_collection=recommendation_history_collection,
+            )
+        except Exception:
+            logger.exception(
+                "Unable to clean up account image %r",
+                image_ref,
+            )
 
     return {
         "message": "Account deleted successfully."

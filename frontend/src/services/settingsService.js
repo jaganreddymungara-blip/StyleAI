@@ -1,6 +1,5 @@
 import axios from "axios";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_BASE_URL } from "../config/api";
 
 
 // =====================================================
@@ -43,7 +42,7 @@ export const changePassword = async ({
 }) => {
 
   const response = await axios.put(
-    `${API_URL}/api/auth/change-password`,
+    `${API_BASE_URL}/auth/change-password`,
     {
       current_password: currentPassword,
       new_password: newPassword,
@@ -67,7 +66,7 @@ export const changePassword = async ({
 export const deleteAccount = async () => {
 
   const response = await axios.delete(
-    `${API_URL}/api/auth/account`,
+    `${API_BASE_URL}/auth/account`,
     {
       headers: getAuthHeaders(),
     }

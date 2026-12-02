@@ -24,8 +24,7 @@ import toast from "react-hot-toast";
 
 import Sidebar from "../../components/dashboard/Sidebar";
 import Topbar from "../../components/dashboard/Topbar";
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_BASE_URL } from "../../config/api";
 
 export default function Settings() {
   const navigate = useNavigate();
@@ -144,7 +143,7 @@ export default function Settings() {
 
     try {
       const response = await fetch(
-        `${API_URL}/api/security/account`,
+        `${API_BASE_URL}/auth/account`,
         {
           method: "DELETE",
           headers: {

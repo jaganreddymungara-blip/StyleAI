@@ -1,13 +1,24 @@
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
 from pathlib import Path
+import logging
 import uuid
 
 from app.models.profile import UserProfile
-from app.database import profiles_collection
+from app.database import (
+    profiles_collection,
+    wardrobe_collection,
+    favorites_collection,
+    recommendation_history_collection,
+)
 from app.utils.auth import get_current_user
+from app.utils.upload_storage import (
+    cleanup_image_if_unreferenced,
+    resolve_upload_path,
+)
 
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 # =========================================================
@@ -35,6 +46,21 @@ ALLOWED_IMAGE_TYPES = {
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 
 
+async def _cleanup_profile_photo(image_ref: str) -> bool:
+    try:
+        return await cleanup_image_if_unreferenced(
+            image_ref,
+            upload_root=Path("app/uploads"),
+            wardrobe_collection=wardrobe_collection,
+            profiles_collection=profiles_collection,
+            favorites_collection=favorites_collection,
+            recommendation_history_collection=recommendation_history_collection,
+        )
+    except Exception:
+        logger.exception("Unable to clean up profile photo %r", image_ref)
+        return False
+
+
 # =========================================================
 # CREATE PROFILE
 # =========================================================
@@ -59,6 +85,10 @@ async def create_profile(
 
     profile_data = profile.model_dump(
         exclude_none=True
+    )
+    profile_data.pop(
+        "profile_photo",
+        None
     )
 
     profile_data["email"] = current_user["email"]
@@ -202,26 +232,9 @@ async def upload_profile_photo(
         )
 
 
-    # -----------------------------------------------------
-    # Delete old photo
-    # -----------------------------------------------------
-
     old_photo = existing_profile.get(
         "profile_photo"
     )
-
-    if old_photo:
-
-        old_path = Path(
-            "app/uploads"
-        ) / old_photo
-
-        if old_path.exists():
-            try:
-                old_path.unlink()
-            except OSError:
-                pass
-
 
     # -----------------------------------------------------
     # Generate unique filename
@@ -236,45 +249,36 @@ async def upload_profile_photo(
         f"{extension}"
     )
 
-    file_path = (
-        PROFILE_UPLOAD_DIR /
-        filename
-    )
+    photo_path = f"profile/{filename}"
 
 
     # -----------------------------------------------------
-    # Save image
+    # Save image before changing the profile reference
     # -----------------------------------------------------
 
+    file_created = False
     try:
-
-        with open(
+        file_path = resolve_upload_path(
+            photo_path,
+            Path("app/uploads"),
+        )
+        buffer = open(
             file_path,
-            "wb"
-        ) as buffer:
-
+            "xb"
+        )
+        file_created = True
+        with buffer:
             buffer.write(contents)
 
     except Exception as error:
-
-        print(
-            "Profile photo save error:",
-            error
-        )
+        if file_created:
+            await _cleanup_profile_photo(photo_path)
+        logger.exception("Profile photo save error")
 
         raise HTTPException(
             status_code=500,
             detail="Unable to save profile photo."
-        )
-
-
-    # -----------------------------------------------------
-    # Path stored in MongoDB
-    # -----------------------------------------------------
-
-    photo_path = (
-        f"profile/{filename}"
-    )
+        ) from error
 
 
     # -----------------------------------------------------
@@ -293,37 +297,24 @@ async def upload_profile_photo(
                 }
             }
         )
-
-        if result.matched_count == 0:
-
-            file_path.unlink(
-                missing_ok=True
-            )
-
-            raise HTTPException(
-                status_code=404,
-                detail="Profile not found."
-            )
-
-    except HTTPException:
-        raise
-
     except Exception as error:
-
-        file_path.unlink(
-            missing_ok=True
-        )
-
-        print(
-            "Profile photo database error:",
-            error
-        )
+        await _cleanup_profile_photo(photo_path)
+        logger.exception("Profile photo database error")
 
         raise HTTPException(
             status_code=500,
             detail="Unable to update profile photo."
+        ) from error
+
+    if result.matched_count == 0:
+        await _cleanup_profile_photo(photo_path)
+        raise HTTPException(
+            status_code=404,
+            detail="Profile not found."
         )
 
+    if old_photo:
+        await _cleanup_profile_photo(old_photo)
 
     return {
         "message": "Profile photo uploaded successfully",
@@ -365,36 +356,35 @@ async def delete_profile_photo(
 
 
     # -----------------------------------------------------
-    # Delete physical file
+    # Remove the database reference before cleaning up the file
     # -----------------------------------------------------
 
-    old_path = (
-        Path("app/uploads") /
-        old_photo
-    )
-
-    if old_path.exists():
-
-        try:
-            old_path.unlink()
-        except OSError:
-            pass
-
-
-    # -----------------------------------------------------
-    # Remove from MongoDB
-    # -----------------------------------------------------
-
-    await profiles_collection.update_one(
-        {
-            "email": current_user["email"]
-        },
-        {
-            "$unset": {
-                "profile_photo": ""
+    try:
+        result = await profiles_collection.update_one(
+            {
+                "email": current_user["email"],
+                "profile_photo": old_photo,
+            },
+            {
+                "$unset": {
+                    "profile_photo": ""
+                }
             }
-        }
-    )
+        )
+    except Exception as error:
+        logger.exception("Profile photo database deletion error")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to remove profile photo."
+        ) from error
+
+    if result.matched_count == 0:
+        raise HTTPException(
+            status_code=409,
+            detail="Profile photo changed before it could be removed."
+        )
+
+    await _cleanup_profile_photo(old_photo)
 
 
     return {

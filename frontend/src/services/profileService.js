@@ -1,7 +1,5 @@
 import axios from "axios";
-
-
-const API_URL = "http://127.0.0.1:8000";
+import { API_BASE_URL } from "../config/api";
 
 
 // =====================================================
@@ -43,7 +41,7 @@ const getAuthHeaders = () => {
 export const getProfile = async () => {
 
   const response = await axios.get(
-    `${API_URL}/api/profile/`,
+    `${API_BASE_URL}/profile/`,
     {
       headers: getAuthHeaders(),
     }
@@ -62,7 +60,7 @@ export const createProfile = async (
 ) => {
 
   const response = await axios.post(
-    `${API_URL}/api/profile/`,
+    `${API_BASE_URL}/profile/`,
     profileData,
     {
       headers: {
@@ -85,7 +83,7 @@ export const updateProfile = async (
 ) => {
 
   const response = await axios.put(
-    `${API_URL}/api/profile/`,
+    `${API_BASE_URL}/profile/`,
     profileData,
     {
       headers: {
@@ -115,7 +113,7 @@ export const uploadProfilePhoto = async (
   );
 
   const response = await axios.post(
-    `${API_URL}/api/profile/photo`,
+    `${API_BASE_URL}/profile/photo`,
     formData,
     {
       headers: {
@@ -136,7 +134,7 @@ export const uploadProfilePhoto = async (
 export const deleteProfilePhoto = async () => {
 
   const response = await axios.delete(
-    `${API_URL}/api/profile/photo`,
+    `${API_BASE_URL}/profile/photo`,
     {
       headers: getAuthHeaders(),
     }

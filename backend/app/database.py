@@ -19,4 +19,3 @@ favorites_collection = db["favorites"]
 recommendation_history_collection = db["recommendation_history"]
 
 print("Database:", DATABASE_NAME)
-print("Mongo URL:", MONGO_URL)

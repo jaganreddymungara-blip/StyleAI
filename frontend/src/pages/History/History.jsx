@@ -14,8 +14,44 @@ import toast from "react-hot-toast";
 
 import Sidebar from "../../components/dashboard/Sidebar";
 import Topbar from "../../components/dashboard/Topbar";
+import { API_BASE_URL, API_ROOT_URL } from "../../config/api";
 
-const API_URL = "http://127.0.0.1:8000";
+const normalizeHistoryItem = (item) => {
+  const record = item && typeof item === "object" ? item : {};
+  const stylistOutfit = Array.isArray(record.outfit)
+    ? record.outfit
+        .filter((clothing) => clothing && typeof clothing === "object")
+        .map((clothing, index) => ({
+          ...clothing,
+          key: clothing._id || `stylist-${index}`,
+        }))
+    : [];
+  const recommendedOutfit =
+    record.recommended_outfit &&
+    typeof record.recommended_outfit === "object" &&
+    !Array.isArray(record.recommended_outfit)
+      ? Object.entries(record.recommended_outfit)
+          .filter(
+            ([, clothing]) =>
+              clothing && typeof clothing === "object" && !Array.isArray(clothing)
+          )
+          .map(([role, clothing], index) => ({
+            ...clothing,
+            role: role || clothing.role || "",
+            key: clothing._id || `${role || "item"}-${index}`,
+          }))
+      : [];
+
+  return {
+    ...record,
+    displayOutfit: stylistOutfit.length > 0 ? stylistOutfit : recommendedOutfit,
+    displayReasons: Array.isArray(record.reasons)
+      ? record.reasons.filter(
+          (reason) => typeof reason === "string" && reason.trim()
+        )
+      : [],
+  };
+};
 
 export default function History() {
   const navigate = useNavigate();
@@ -37,7 +73,7 @@ export default function History() {
     try {
       setLoading(true);
 
-      const response = await fetch(`${API_URL}/api/history/`, {
+      const response = await fetch(`${API_BASE_URL}/history/`, {
         headers: {
           Authorization: `Bearer ${getToken()}`,
         },
@@ -63,7 +99,7 @@ export default function History() {
       setDeleting(historyId);
 
       const response = await fetch(
-        `${API_URL}/api/history/${historyId}`,
+        `${API_BASE_URL}/history/${historyId}`,
         {
           method: "DELETE",
           headers: {
@@ -101,7 +137,7 @@ export default function History() {
     try {
       setClearing(true);
 
-      const response = await fetch(`${API_URL}/api/history/`, {
+      const response = await fetch(`${API_BASE_URL}/history/`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${getToken()}`,
@@ -124,13 +160,13 @@ export default function History() {
   };
 
   const getImageUrl = (image) => {
-    if (!image) return "";
+    if (typeof image !== "string" || !image) return "";
 
     if (image.startsWith("http")) {
       return image;
     }
 
-    return `${API_URL}/uploads/${image}`;
+    return `${API_ROOT_URL}/uploads/${image}`;
   };
 
   const formatDate = (date) => {
@@ -150,7 +186,7 @@ export default function History() {
   };
 
   const formatText = (value) => {
-    if (!value) return "";
+    if (value === null || value === undefined || value === "") return "";
 
     return value
       .toString()
@@ -356,10 +392,14 @@ export default function History() {
 
           {!loading && history.length > 0 && (
             <div className="space-y-8">
-              {history.map((item, index) => (
-                <article
-                  key={item._id}
-                  className="
+              {history.map((item, index) => {
+                const record = normalizeHistoryItem(item);
+                const formattedDate = formatDate(record.created_at);
+
+                return (
+                  <article
+                    key={record._id || `history-${index}`}
+                    className="
                     bg-white
                     rounded-3xl
                     border
@@ -370,42 +410,51 @@ export default function History() {
                     transition-shadow
                     duration-300
                   "
-                >
-                  <div className="p-8">
-                    {/* Outfit header */}
+                  >
+                    <div className="p-8">
+                      {/* Outfit header */}
 
-                    <div className="flex items-start justify-between gap-5">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-yellow-100 text-yellow-600 flex items-center justify-center shrink-0">
-                            <Sparkles size={18} />
+                      <div className="flex items-start justify-between gap-5">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-yellow-100 text-yellow-600 flex items-center justify-center shrink-0">
+                              <Sparkles size={18} />
+                            </div>
+
+                            <div>
+                              <p className="text-[10px] uppercase tracking-[0.18em] text-gray-400 font-bold">
+                                Look {history.length - index}
+                              </p>
+
+                              <h2 className="text-2xl font-black text-gray-900 capitalize">
+                                {formatText(
+                                  record.style || "Personalized Outfit"
+                                )}
+                              </h2>
+                            </div>
                           </div>
 
-                          <div>
-                            <p className="text-[10px] uppercase tracking-[0.18em] text-gray-400 font-bold">
-                              Look {history.length - index}
-                            </p>
+                          {typeof record.reason === "string" &&
+                            record.reason.trim() && (
+                              <p className="text-gray-500 mt-4 leading-7 max-w-4xl">
+                                {record.reason}
+                              </p>
+                            )}
 
-                            <h2 className="text-2xl font-black text-gray-900 capitalize">
-                              {formatText(
-                                item.style || "Personalized Outfit"
-                              )}
-                            </h2>
-                          </div>
+                          {record.displayReasons.length > 0 && (
+                            <ul className="text-gray-500 mt-4 leading-7 max-w-4xl list-disc pl-5">
+                              {record.displayReasons.map((reason, reasonIndex) => (
+                                <li key={`${reasonIndex}-${reason}`}>{reason}</li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
 
-                        {item.reason && (
-                          <p className="text-gray-500 mt-4 leading-7 max-w-4xl">
-                            {item.reason}
-                          </p>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => deleteHistory(item._id)}
-                        disabled={deleting === item._id}
-                        className="
+                        <button
+                          type="button"
+                          onClick={() => deleteHistory(record._id)}
+                          disabled={!record._id || deleting === record._id}
+                          className="
                           shrink-0
                           w-11
                           h-11
@@ -423,78 +472,87 @@ export default function History() {
                           transition
                           disabled:opacity-50
                         "
-                        title="Delete outfit"
-                        aria-label="Delete outfit"
-                      >
-                        {deleting === item._id ? (
-                          <div className="w-5 h-5 border-2 border-gray-200 border-t-red-500 rounded-full animate-spin" />
-                        ) : (
-                          <Trash2 size={18} />
+                          title="Delete outfit"
+                          aria-label="Delete outfit"
+                        >
+                          {deleting === record._id ? (
+                            <div className="w-5 h-5 border-2 border-gray-200 border-t-red-500 rounded-full animate-spin" />
+                          ) : (
+                            <Trash2 size={18} />
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Metadata */}
+
+                      <div className="flex flex-wrap gap-2.5 mt-6">
+                        {record.occasion && (
+                          <span className="inline-flex items-center gap-2 bg-blue-50 text-blue-700 border border-blue-100 px-3.5 py-2 rounded-full text-xs font-semibold capitalize">
+                            <Calendar size={14} />
+                            {formatText(record.occasion)}
+                          </span>
                         )}
-                      </button>
-                    </div>
 
-                    {/* Metadata */}
+                        {record.season && (
+                          <span className="inline-flex items-center gap-2 bg-yellow-50 text-yellow-700 border border-yellow-100 px-3.5 py-2 rounded-full text-xs font-semibold capitalize">
+                            <Sun size={14} />
+                            {formatText(record.season)}
+                          </span>
+                        )}
 
-                    <div className="flex flex-wrap gap-2.5 mt-6">
-                      {item.occasion && (
-                        <span className="inline-flex items-center gap-2 bg-blue-50 text-blue-700 border border-blue-100 px-3.5 py-2 rounded-full text-xs font-semibold capitalize">
-                          <Calendar size={14} />
-                          {formatText(item.occasion)}
-                        </span>
-                      )}
+                        {record.color && (
+                          <span className="inline-flex items-center gap-2 bg-purple-50 text-purple-700 border border-purple-100 px-3.5 py-2 rounded-full text-xs font-semibold capitalize">
+                            <Palette size={14} />
+                            {formatText(record.color)}
+                          </span>
+                        )}
 
-                      {item.season && (
-                        <span className="inline-flex items-center gap-2 bg-yellow-50 text-yellow-700 border border-yellow-100 px-3.5 py-2 rounded-full text-xs font-semibold capitalize">
-                          <Sun size={14} />
-                          {formatText(item.season)}
-                        </span>
-                      )}
+                        {record.score !== null && record.score !== undefined && (
+                          <span className="inline-flex items-center gap-2 bg-yellow-50 text-yellow-700 border border-yellow-100 px-3.5 py-2 rounded-full text-xs font-semibold">
+                            <Sparkles size={14} />
+                            Score: {formatText(record.score)}
+                          </span>
+                        )}
 
-                      {item.color && (
-                        <span className="inline-flex items-center gap-2 bg-purple-50 text-purple-700 border border-purple-100 px-3.5 py-2 rounded-full text-xs font-semibold capitalize">
-                          <Palette size={14} />
-                          {formatText(item.color)}
-                        </span>
-                      )}
+                        {formattedDate && (
+                          <span className="inline-flex items-center bg-gray-50 text-gray-500 border border-gray-100 px-3.5 py-2 rounded-full text-xs font-medium">
+                            {formattedDate}
+                          </span>
+                        )}
+                      </div>
 
-                      {item.created_at && (
-                        <span className="inline-flex items-center bg-gray-50 text-gray-500 border border-gray-100 px-3.5 py-2 rounded-full text-xs font-medium">
-                          {formatDate(item.created_at)}
-                        </span>
-                      )}
-                    </div>
+                      {/* Divider */}
 
-                    {/* Divider */}
+                      <div className="h-px bg-gray-100 my-8" />
 
-                    <div className="h-px bg-gray-100 my-8" />
+                      {/* Outfit */}
 
-                    {/* Outfit */}
+                      {record.displayOutfit.length > 0 ? (
+                        <div>
+                          <div className="flex items-center justify-between mb-5">
+                            <div>
+                              <p className="text-[10px] uppercase tracking-[0.18em] text-gray-400 font-bold">
+                                Complete look
+                              </p>
 
-                    {item.outfit?.length > 0 ? (
-                      <div>
-                        <div className="flex items-center justify-between mb-5">
-                          <div>
-                            <p className="text-[10px] uppercase tracking-[0.18em] text-gray-400 font-bold">
-                              Complete look
-                            </p>
+                              <h3 className="text-lg font-black text-gray-900 mt-1">
+                                Pieces in this outfit
+                              </h3>
+                            </div>
 
-                            <h3 className="text-lg font-black text-gray-900 mt-1">
-                              Pieces in this outfit
-                            </h3>
+                            <span className="text-sm text-gray-400">
+                              {record.displayOutfit.length}{" "}
+                              {record.displayOutfit.length === 1
+                                ? "piece"
+                                : "pieces"}
+                            </span>
                           </div>
 
-                          <span className="text-sm text-gray-400">
-                            {item.outfit.length}{" "}
-                            {item.outfit.length === 1 ? "piece" : "pieces"}
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                          {item.outfit.map((clothing) => (
-                            <div
-                              key={clothing._id}
-                              className="
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                            {record.displayOutfit.map((clothing) => (
+                              <div
+                                key={clothing.key}
+                                className="
                                 group
                                 border
                                 border-gray-100
@@ -505,15 +563,18 @@ export default function History() {
                                 transition-all
                                 duration-300
                               "
-                            >
-                              <div className="h-64 bg-gray-100 overflow-hidden">
-                                {clothing.image ? (
-                                  <img
-                                    src={getImageUrl(clothing.image)}
-                                    alt={
-                                      clothing.category || "Clothing item"
-                                    }
-                                    className="
+                              >
+                                <div className="h-64 bg-gray-100 overflow-hidden">
+                                  {getImageUrl(clothing.image) ? (
+                                    <img
+                                      src={getImageUrl(clothing.image)}
+                                      alt={
+                                        typeof clothing.category === "string" &&
+                                        clothing.category
+                                          ? clothing.category
+                                          : "Clothing item"
+                                      }
+                                      className="
                                       w-full
                                       h-full
                                       object-cover
@@ -521,66 +582,66 @@ export default function History() {
                                       transition-transform
                                       duration-500
                                     "
-                                  />
-                                ) : (
-                                  <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-2">
-                                    <Shirt size={38} />
-                                    <span className="text-sm">
-                                      No image
-                                    </span>
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="p-5">
-                                <div className="flex items-start justify-between gap-3">
-                                  <div className="min-w-0">
-                                    <h4 className="font-bold text-gray-900 capitalize truncate">
-                                      {formatText(
-                                        clothing.category || "Clothing"
-                                      )}
-                                    </h4>
-
-                                    {clothing.brand && (
-                                      <p className="text-sm text-gray-500 mt-1 truncate">
-                                        {clothing.brand}
-                                      </p>
-                                    )}
-                                  </div>
-
-                                  {clothing.role && (
-                                    <span className="shrink-0 text-[10px] uppercase tracking-wider font-bold bg-black text-white px-2.5 py-1.5 rounded-full">
-                                      {formatText(clothing.role)}
-                                    </span>
+                                    />
+                                  ) : (
+                                    <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-2">
+                                      <Shirt size={38} />
+                                      <span className="text-sm">No image</span>
+                                    </div>
                                   )}
                                 </div>
 
-                                {clothing.color && (
-                                  <div className="flex items-center gap-2 mt-4">
-                                    <span className="w-2.5 h-2.5 rounded-full bg-gray-400" />
+                                <div className="p-5">
+                                  <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                      <h4 className="font-bold text-gray-900 capitalize truncate">
+                                        {formatText(
+                                          clothing.category || "Clothing"
+                                        )}
+                                      </h4>
 
-                                    <span className="text-xs text-gray-500 capitalize">
-                                      {formatText(clothing.color)}
-                                    </span>
+                                      {typeof clothing.brand === "string" &&
+                                        clothing.brand && (
+                                          <p className="text-sm text-gray-500 mt-1 truncate">
+                                            {clothing.brand}
+                                          </p>
+                                        )}
+                                    </div>
+
+                                    {clothing.role && (
+                                      <span className="shrink-0 text-[10px] uppercase tracking-wider font-bold bg-black text-white px-2.5 py-1.5 rounded-full">
+                                        {formatText(clothing.role)}
+                                      </span>
+                                    )}
                                   </div>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="py-10 text-center text-gray-400">
-                        <Shirt size={32} className="mx-auto mb-3" />
 
-                        <p className="text-sm">
-                          No clothing items found for this outfit.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </article>
-              ))}
+                                  {clothing.color && (
+                                    <div className="flex items-center gap-2 mt-4">
+                                      <span className="w-2.5 h-2.5 rounded-full bg-gray-400" />
+
+                                      <span className="text-xs text-gray-500 capitalize">
+                                        {formatText(clothing.color)}
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="py-10 text-center text-gray-400">
+                          <Shirt size={32} className="mx-auto mb-3" />
+
+                          <p className="text-sm">
+                            No clothing items found for this outfit.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </main>
